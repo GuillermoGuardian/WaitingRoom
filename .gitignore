@@ -1,5 +1,6 @@
 .DS_Store
 .claude/
+scripts/queue-autoscale.env
 test.json
 /node_modules
 /bin

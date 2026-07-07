@@ -1,0 +1,22 @@
+[Unit]
+Description=Fastly Waiting Room Autoscaler
+Documentation=https://github.com/GuillermoGuardian/WaitingRoom/tree/master/scripts
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Environment file holds FASTLY_API_TOKEN and thresholds (not committed to git).
+EnvironmentFile=/etc/queue-autoscale/queue-autoscale.env
+# Adjust the path to wherever the repo/script lives on the host.
+ExecStart=/opt/WaitingRoom/scripts/queue-autoscale.sh
+Restart=on-failure
+RestartSec=15
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
