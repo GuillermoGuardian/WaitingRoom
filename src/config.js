@@ -1,6 +1,7 @@
 import { KVStore } from "fastly:kv-store";
 import { SecretStore } from "fastly:secret-store";
 import { DEBUG } from "./index.js";
+import * as jose from "jose";
 
 
 // Since we use the same methods for config and kv stores, this is interchangeable.
@@ -126,7 +127,7 @@ export async function fetchQueueConfig(globalConfig, queueName) {
     }
     
     try {
-        var secret_store = new SecretStore('queue-secrets');
+        var secret_store = new SecretStore('queueSecrets');
     } catch (e) {
         console.log(`secret_store.open: ${e}`);
         return "";
@@ -163,9 +164,15 @@ export async function fetchQueueConfig(globalConfig, queueName) {
     let waiting_room = await get_kv_entry(kv_store, queueConfig.queuePage);
     let admin_page = await get_kv_entry(kv_store, queueConfig.adminPage);
     
-    // Load keys for JWT processing
-    let publicKey = JSON.parse(await get_secret_entry(secret_store, queueConfig.publicKey, 1));
-    let privateKey = JSON.parse(await get_secret_entry(secret_store, queueConfig.privateKey, 1));
+    // Load keys for JWT processing — stored as individual JWK objects
+    let privateKeyJwk = JSON.parse(await get_secret_entry(secret_store, queueConfig.privateKey, 1));
+    let publicKeyJwk  = JSON.parse(await get_secret_entry(secret_store, queueConfig.publicKey, 1));
+    // Support JWKS wrapper ({ keys: [...] }) or bare JWK
+    if (privateKeyJwk.keys) privateKeyJwk = privateKeyJwk.keys[0];
+    if (publicKeyJwk.keys)  publicKeyJwk  = publicKeyJwk.keys[0];
+    const keyAlg = privateKeyJwk.alg || "RS256";
+    const privateKey = { key: await jose.importJWK(privateKeyJwk, keyAlg), alg: keyAlg };
+    const publicKey  = await jose.importJWK(publicKeyJwk, keyAlg);
     
     // Load the redis configuration
     let redisUrl = queueConfig.redisUrl;

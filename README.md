@@ -468,6 +468,22 @@ See LICENSE file for details.
 
 Please see [SECURITY.md](SECURITY.md) for guidance on reporting security-related issues.
 
+## Credits
+
+This project is based on the original work by **[bnorvell-fastly](https://github.com/bnorvell-fastly)**.
+
+- Original repository: [https://github.com/bnorvell-fastly/WaitingRoom](https://github.com/bnorvell-fastly/WaitingRoom)
+
+Modifications include a redesigned light-theme admin and queue UI, multi-queue routing management, cache prevention via `CacheOverride`, and various bug fixes.
+
+## Open Source Libraries
+
+| Package | License | Purpose |
+|---------|---------|---------|
+| [`@fastly/js-compute`](https://github.com/fastly/js-compute-runtime) | Apache-2.0 | Fastly Compute JS runtime |
+| [`jose`](https://github.com/panva/jose) | MIT | JWT signing and verification (RS256/ES256) |
+| [`uuid`](https://github.com/uuidjs/uuid) | MIT | UUID v7 generation for visitor tracking |
+
 ## Resources
 
 - [Fastly Compute Documentation](https://developer.fastly.com/learning/compute/)

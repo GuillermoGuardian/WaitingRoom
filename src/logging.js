@@ -10,9 +10,13 @@ export default function log(
   responseStatus,
   queueData
 ) {
-  
-  const endpoint = new Logger(endpointName);
-  
+  let endpoint;
+  try {
+    endpoint = new Logger(endpointName);
+  } catch (e) {
+    return; // Logging endpoint not configured — skip silently
+  }
+
   endpoint.log(
     JSON.stringify({
       timestamp: new Date().toISOString(),

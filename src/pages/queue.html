@@ -4,27 +4,27 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex">
-  <title>Virtual Queue — Fastly</title>
+  <title>Virtual Queue</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
-      --brand:       #FF282D;
-      --brand-alpha: rgba(255, 40, 45, 0.18);
-      --bg:          #080808;
-      --card:        #111111;
-      --inset:       #181818;
-      --border:      rgba(255, 255, 255, 0.07);
-      --text:        #ffffff;
-      --muted:       #888888;
-      --dim:         #444444;
+      --brand:       #CC1015;
+      --brand-alpha: rgba(204, 16, 21, 0.1);
+      --bg:          #f5f5f5;
+      --card:        #ffffff;
+      --inset:       #f0f0f0;
+      --border:      rgba(0, 0, 0, 0.1);
+      --text:        #111111;
+      --muted:       #555555;
+      --dim:         #888888;
     }
 
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
-      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
       background: var(--bg);
       color: var(--text);
       min-height: 100vh;
@@ -36,35 +36,6 @@
       -webkit-font-smoothing: antialiased;
     }
 
-    /* ── Logo ─────────────────────────────────────── */
-    .logo {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 2.5rem;
-    }
-
-    .logo-badge {
-      width: 34px;
-      height: 34px;
-      background: var(--brand);
-      border-radius: 8px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 1.0625rem;
-      font-weight: 800;
-      color: #fff;
-      letter-spacing: -0.02em;
-    }
-
-    .logo-name {
-      font-size: 1.375rem;
-      font-weight: 800;
-      letter-spacing: -0.03em;
-      color: #fff;
-    }
-
     /* ── Card ─────────────────────────────────────── */
     .card {
       width: 100%;
@@ -74,10 +45,7 @@
       border-radius: 20px;
       padding: 2.5rem 2rem;
       text-align: center;
-      box-shadow:
-        0 0 0 1px rgba(255, 255, 255, 0.02),
-        0 40px 100px rgba(0, 0, 0, 0.5),
-        0 0 80px rgba(255, 40, 45, 0.04);
+      box-shadow: 0 2px 24px rgba(0, 0, 0, 0.08);
     }
 
     /* ── Pulse indicator ──────────────────────────── */
@@ -100,7 +68,7 @@
     .ring:nth-child(3) { animation-delay: 1.6s; }
 
     @keyframes ripple {
-      0%   { transform: scale(0.5);  opacity: 0.8; }
+      0%   { transform: scale(0.5);  opacity: 0.6; }
       100% { transform: scale(1.55); opacity: 0;   }
     }
 
@@ -122,6 +90,7 @@
       letter-spacing: -0.025em;
       line-height: 1.25;
       margin-bottom: 0.625rem;
+      color: var(--text);
     }
 
     .sub {
@@ -132,7 +101,7 @@
     }
 
     .sub strong {
-      color: #fff;
+      color: var(--text);
       font-weight: 600;
     }
 
@@ -237,11 +206,6 @@
 </head>
 <body>
 
-  <div class="logo">
-    <div class="logo-badge">F</div>
-    <span class="logo-name">fastly</span>
-  </div>
-
   <main class="card">
 
     <div class="indicator" aria-hidden="true">
@@ -250,7 +214,7 @@
       <div class="ring"></div>
       <div class="core">
         <svg width="26" height="26" viewBox="0 0 24 24" fill="none"
-             stroke="#FF282D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+             stroke="#CC1015" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="10"/>
           <polyline points="12 6 12 12 16 14"/>
         </svg>
@@ -285,7 +249,7 @@
   </main>
 
   <footer class="page-footer">
-    Virtual queue powered by Fastly
+    Powered by Fastly Compute
   </footer>
 
 </body>

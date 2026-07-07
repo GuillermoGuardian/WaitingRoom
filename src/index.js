@@ -1,6 +1,7 @@
 /// <reference types="@fastly/js-compute" />
 import { env } from "fastly:env";
 import { allowDynamicBackends } from "fastly:experimental"; // Future use
+import { CacheOverride } from "fastly:cache-override";
 
 /// Crypto stuff
 import { v7 as uuidv7, validate } from 'uuid';
@@ -22,7 +23,12 @@ import log from "./logging.js";
 var timer = 0;
 export var DEBUG = 0;
 
-addEventListener("fetch", (event) => event.respondWith(handleRequest(event)));
+addEventListener("fetch", (event) => event.respondWith(
+    handleRequest(event).catch((e) => {
+        console.error(`Unhandled error: ${e}\nStack: ${e.stack}`);
+        return new Response(null, { status: 500 });
+    })
+));
 
 // Handle an incoming request.
 async function handleRequest(event) {
@@ -50,9 +56,9 @@ async function handleRequest(event) {
         return await handleAuthorizedRequest(request);
     }
     
-    // Handle global administration
-    // Check with a forced / as well, in case someone does not provide it.
-    if(url.pathname === globalConfig.adminPath)
+    // Handle global administration — normalise adminPath to always start with /
+    const adminPath = globalConfig.adminPath?.startsWith('/') ? globalConfig.adminPath : `/${globalConfig.adminPath}`;
+    if(url.pathname === adminPath)
         return await handleAdminRequest(request, url.pathname, globalConfig, redis);
     
     // Find the queue in the global config object, then load it's configuration
@@ -136,7 +142,7 @@ async function handleRequest(event) {
         }
         if(DEBUG) {
             timer = performance.now()-timer;
-            console.log(`=> Validated an ${queueConfig.privateKey.alg} token in ${timer.toFixed(4)} ms.`);
+            console.log(`=> Validated an ${queueConfig.privateKey.alg || 'unknown'} token in ${timer.toFixed(4)} ms.`);
         }
         
         // We have a properly signed cookie, lets check the internals      
@@ -178,49 +184,69 @@ async function handleRequest(event) {
     }
 
     if(issueToken) {
-        
+
         if(!tokenUUID){
             // New visitor, add them to the queue
             tokenUUID = uuidv7();
-            visitorPosition = await Store.incrementQueueLength(redis, queueConfig, tokenUUID);
+            try {
+                visitorPosition = await Store.incrementQueueLength(redis, queueConfig, tokenUUID);
+            } catch(e) {
+                console.log(`=> Redis error (incrementQueueLength): ${e}`);
+                if(globalConfig.failOpen) return await handleAuthorizedRequest(request);
+                else return await handleUnauthorizedRequest(request, queueConfig, 0);
+            }
         }
 
         // TODO - if the cookie expires after the queue does, set the expiry to 1s after the queue expires
         // Sign a JWT with the visitor's position.+fa
         if(DEBUG) timer = performance.now();        
         try {
+            const cookieExpiry = parseInt(queueConfig.queue.cookieExpiry) || 86400;
             newToken = await new jose.SignJWT({ 'position': visitorPosition, 'UUID':tokenUUID })
-                .setProtectedHeader( { alg:queueConfig.privateKey.alg })
+                .setProtectedHeader( { alg: queueConfig.privateKey.alg })
                 .setIssuedAt()
                 .setIssuer(`${env("FASTLY_SERVICE_ID")}:${env("FASTLY_SERVICE_VERSION")}`)
                 .setAudience(url.hostname)
-                .setExpirationTime(`${queueConfig.queue.cookieExpiry}s`)
+                .setExpirationTime(`${cookieExpiry}s`)
                 .setSubject(queueConfig.queue.queueName)
-                .sign(queueConfig.privateKey)
+                .sign(queueConfig.privateKey.key)
         } catch(e) {
             console.log(`=> Signing Error: ${e}\n==> Token was NOT created`);
         }      
 
         if(DEBUG) {
             timer = performance.now()-timer;
-            console.log(`=> Created an ${queueConfig.privateKey.alg} token in ${timer.toFixed(4)} ms.`);
+            console.log(`=> Created an ${queueConfig.privateKey.alg || 'unknown'} token in ${timer.toFixed(4)} ms.`);
         }
     }
 
     // Fetch the current queue cursor
-    let queueCursor = await Store.getQueueCursor(redis, queueConfig);
-    
+    let queueCursor;
+    try {
+        queueCursor = await Store.getQueueCursor(redis, queueConfig);
+    } catch(e) {
+        console.log(`=> Redis error (getQueueCursor): ${e}`);
+        if(globalConfig.failOpen) return await handleAuthorizedRequest(request);
+        else return await handleUnauthorizedRequest(request, queueConfig, 0);
+    }
+
     // Check if the queue has reached the visitor's position yet.
     let permitted = (queueCursor >= visitorPosition);
     if(DEBUG) console.log(`=> Visitor Position: ${visitorPosition} | Cursor: ${queueCursor} | Permitted: ${permitted}`);
 
     // If we aren't permitted yet, and the automatic allow of users users is enabled, lets process that logic
-    if (!permitted && queueConfig.queue.automatic > 0) {     
-             
+    if (!permitted && queueConfig.queue.automatic > 0) {
+
         // New request, see if we're letting anyone through yet this period (configured in global, and per queue objects)
         // This function sets a TTL on the Period record to expire at the end of the automaticPeriod, so the next period
         // will always start at 0
+        try {
         reqsThisPeriod = await Store.incrementAutoPeriod(redis, queueConfig);
+        } catch(e) {
+            console.log(`=> Redis error (incrementAutoPeriod): ${e}`);
+            if(globalConfig.failOpen) return await handleAuthorizedRequest(request);
+            else return await handleUnauthorizedRequest(request, queueConfig, 0);
+        }
 
         // If we've not yet allowed the configured # of people through the queue this period, then check placement in line,
         // and let them through if they qualify
@@ -272,7 +298,11 @@ async function handleRequest(event) {
 // Handle an incoming request that has been authorized to access protected content.
 async function handleAuthorizedRequest(req) {
     if(DEBUG) console.log(`=> Auth'd req to ${req.url}`);
-    return await fetch(req,{ backend: CONTENT_BACKEND });
+    const resp = await fetch(req, { backend: CONTENT_BACKEND, cacheOverride: new CacheOverride("pass") });
+    const headers = new Headers(resp.headers);
+    headers.set("Cache-Control", "private, no-store");
+    headers.set("Surrogate-Control", "no-store");
+    return new Response(resp.body, { status: resp.status, statusText: resp.statusText, headers });
 }
 
 // Handle an incoming request that is not yet authorized to access protected content.
@@ -307,7 +337,7 @@ async function handleUnauthorizedRequest(req, config, visitorsAhead) {
     const seconds = Math.floor(queueTime % 60);
     
     if( queueTime >= 86400)
-         queueString = "unknown";
+         queueString = "a few moments";
     else if(queueTime > 3600)
         // We have  > 1 hour remaining
         if(hours === 1)
@@ -331,6 +361,8 @@ async function handleUnauthorizedRequest(req, config, visitorsAhead) {
             headers: {
                 "Content-Type": "text/html",
                 "Refresh": config.queue.refreshInterval,
+                "Cache-Control": "private, no-store",
+                "Surrogate-Control": "no-store",
                 "Content-Security-Policy": "default-src 'self'; font-src 'self' https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; image-src 'self' https://upload.wikimedia.org;",
                 "X-Frame-Options": "DENY",
                 "X-Content-Type-Options": "nosniff",
