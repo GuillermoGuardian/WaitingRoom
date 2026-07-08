@@ -48,31 +48,31 @@ fi
 
 log() { printf '%s  %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"; }
 
-# Real-time cursor. Requesting ts/{cursor} returns every 1-second bucket recorded
-# since the cursor, plus the new cursor to use next tick (canonical rt consumer flow).
-RT_CURSOR=""
+# Average requests/s over the last RT_WINDOW seconds.
+#
+# We deliberately query a *past* window (Timestamp - RT_WINDOW) rather than the
+# live edge. Polling the live cursor makes rt.fastly.com long-poll — on an idle
+# service that blocks ~60s per call and stalls the loop. A past window returns the
+# available buckets immediately (empty => 0 rps), so ticks stay on schedule.
+RT_WINDOW="${RT_WINDOW:-10}"
 
 rps_realtime() {
-  if [[ -z "$RT_CURSOR" ]]; then
-    RT_CURSOR="$(curl -s -H "Fastly-Key: $TOKEN" "$RT/v1/channel/$SERVICE_ID/ts/0" \
-      | python3 -c 'import json,sys
+  local now body
+  now="$(curl -s --max-time 8 -H "Fastly-Key: $TOKEN" "$RT/v1/channel/$SERVICE_ID/ts/0" \
+    | python3 -c 'import json,sys
 try: print(json.load(sys.stdin).get("Timestamp",""))
 except Exception: print("")')"
-    [[ -z "$RT_CURSOR" ]] && { echo "-1"; return; }
-  fi
-  local body
-  body="$(curl -s -H "Fastly-Key: $TOKEN" "$RT/v1/channel/$SERVICE_ID/ts/$RT_CURSOR")" || { echo "-1"; return; }
-  # Emit "rps<TAB>next_cursor"
+  [[ -z "$now" ]] && { echo "-1"; return; }
+  body="$(curl -s --max-time 8 -H "Fastly-Key: $TOKEN" "$RT/v1/channel/$SERVICE_ID/ts/$(( now - RT_WINDOW ))")" \
+    || { echo "-1"; return; }
   printf '%s' "$body" | python3 -c '
 import json,sys
 try: d=json.load(sys.stdin)
-except Exception: print("-1\t"); sys.exit(0)
+except Exception: print("-1"); sys.exit(0)
 data=d.get("Data",[])
-nxt=d.get("Timestamp","")
-if not data:
-    print(f"0\t{nxt}"); sys.exit(0)
+if not data: print("0"); sys.exit(0)
 total=sum(e.get("aggregated",{}).get("requests",0) for e in data)
-print(f"{int(round(total/len(data)))}\t{nxt}")
+print(int(round(total/len(data))))
 '
 }
 
@@ -94,9 +94,7 @@ current_rps() {
   if [[ "$SOURCE" == "historical" ]]; then
     rps_historical
   else
-    local out; out="$(rps_realtime)"
-    RT_CURSOR="${out#*$'\t'}"
-    printf '%s' "${out%%$'\t'*}"
+    rps_realtime
   fi
 }
 
